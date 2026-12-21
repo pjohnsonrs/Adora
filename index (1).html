@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>Adora – Jobs near you and worldwide</title>
+<link rel="icon" type="image/png" href="icon-96.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="claude:search" content="Adora is a mobile-style job marketplace app similar to JobzMall, with optional company videos. Each job links to the company website and has a quick in-app easy apply form. Guests can apply with only a name and email. Job alerts notify you of new matching jobs. A Profile page lets you save your details and upload a resume or record an audio intro (both optional). An Applied tab lists every job you applied for and keeps them marked as already applied. Browse short company video job posts, search and filter jobs and skilled trades by skills, local, regional, nationwide or worldwide location, see postings from the past 24 hours, week, month or older, save and apply, and switch between dark (default), light and system themes.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+  <header><button class="logo" data-gohome="1" aria-label="Adora home"><img src="icon-96.png" alt="" width="36" height="36"><img class="wm" src="wordmark.png" alt="" height="16"></button><div style="display:flex;gap:12px;align-items:center"><span id="hdr" style="color:var(--mute);font-size:12px">Jobs near you &amp; worldwide</span><button class="bell" data-tab="alerts" aria-label="Job alerts">🔔<i id="bdg"></i></button></div></header>
+  <main id="main"></main>
+  <nav id="nav"></nav>
+  <div id="sheet"></div>
+  <div class="toast" id="toast"></div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
