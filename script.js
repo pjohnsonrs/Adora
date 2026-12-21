@@ -1,3 +1,6 @@
+// Deployment setting: URL of your server or form service that accepts application POSTs.
+// Leave empty to keep applications on the device only.
+var APPLY_URL="";
 var PL={atl:["Atlanta","GA","United States"],mar:["Marietta","GA","United States"],dec:["Decatur","GA","United States"],aus:["Austin","TX","United States"],nyc:["New York","NY","United States"],lon:["London","England","United Kingdom"],man:["Manchester","England","United Kingdom"],tor:["Toronto","ON","Canada"],lag:["Lagos","Lagos State","Nigeria"],abv:["Abuja","FCT","Nigeria"],nbo:["Nairobi","Nairobi County","Kenya"],ber:["Berlin","Berlin","Germany"],syd:["Sydney","NSW","Australia"],blr:["Bengaluru","Karnataka","India"]};
 function place(p){return p[2]==="United States"?p[0]+", "+p[1]:p[0]+", "+p[2]}
 var G=[["#7c5cff","#e04fa0"],["#f2994a","#eb5757"],["#19c3a6","#2d9cdb"],["#2d9cdb","#7c5cff"],["#27ae60","#f2c94c"],["#e04fa0","#f2994a"],["#56ccf2","#2f80ed"],["#9b51e0","#19c3a6"]];
@@ -140,6 +143,7 @@ function loadLocal(){try{var o=JSON.parse(store(KEY)||"{}");for(var k in o)if(!S
 function saveLocal(){store(KEY,JSON.stringify(S.applied))}
 function refresh(){var a=document.activeElement;if(a&&a.id==="q")return;view()}
 loadLocal();
+try{S.saved=JSON.parse(store("hr-saved")||"{}")||{}}catch(e){}
 async function initAccount(){
   try{
     var user=await window.claude.use("user"),db=await window.claude.use("db");
@@ -147,19 +151,28 @@ async function initAccount(){
     var uid=await user.id();if(!uid)return;
     S.uid=uid;S.db=db;KEY="hr-app-"+uid;S.applied={};loadLocal();refresh();
     db.collection("data/users/"+uid).onSnapshot(function(snap){
-      snap.docs.forEach(function(d){var x=d.data();if(x&&x.kind==="application"&&x.jobId!=null)S.applied[x.jobId]={at:x.at}});
+      snap.docs.forEach(function(d){var x=d.data();if(x&&x.kind==="application"&&x.jobId!=null)S.applied[x.jobId]={at:x.at,sent:!!x.sent}});
       saveLocal();refresh();
     },function(){});
   }catch(e){}
 }
 if(window.claude&&window.claude.use)initAccount();
-function recordApp(id,n,em,note,vid,res,ph){
-  var at=Date.now();S.applied[id]={at:at};saveLocal();
-  if(S.db&&S.uid){S.db.collection("data/users/"+S.uid).doc("app_"+id).set({kind:"application",jobId:Number(id),at:at,name:n,email:em,phone:ph||"",note:note,video:!!vid,resume:res||"",status:"Submitted"}).catch(function(){toast("Saved on this device only")})}
+function canApply(id){var a=S.applied[id];return !a||!!(APPLY_URL&&!a.sent)}
+function sendApp(id,n,em,ph,note,res,done){
+  var j=JOBS.filter(function(x){return x.id==id})[0],fd=new FormData(),r=S.resumes.filter(function(x){return x.name===res}).pop();
+  var data={jobId:id,role:j.role,company:j.co,name:n,email:em,phone:ph,note:note};
+  for(var k in data)fd.append(k,data[k]);
+  function post(){fetch(APPLY_URL,{method:"POST",body:fd,headers:{Accept:"application/json"}}).then(function(x){done(x.ok)}).catch(function(){done(false)})}
+  if(!r)return post();
+  getBlob(r.key,function(b){if(!b)return done(false);fd.append("resume",b,r.name);post()});
+}
+function recordApp(id,n,em,note,vid,res,ph,sent){
+  var at=Date.now();S.applied[id]={at:at,sent:!!sent};saveLocal();
+  if(S.db&&S.uid){S.db.collection("data/users/"+S.uid).doc("app_"+id).set({kind:"application",jobId:Number(id),at:at,name:n,email:em,phone:ph||"",note:note,video:!!vid,resume:res||"",status:sent?"Submitted":"Not sent",sent:!!sent}).catch(function(){toast("Saved on this device only")})}
 }
 function appCard(j){
   var a=S.applied[j.id],dt=a&&a.at?new Date(a.at).toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"}):"";
-  return '<div class="job"><div class="t"><div style="display:flex;gap:12px">'+ava(j)+'<div><b>'+j.role+'</b><div style="color:var(--mute);font-size:13px">'+j.co+'</div></div></div><span class="tag" style="background:var(--acc2);color:#fff;height:fit-content">Submitted</span></div>'+
+  return '<div class="job"><div class="t"><div style="display:flex;gap:12px">'+ava(j)+'<div><b>'+j.role+'</b><div style="color:var(--mute);font-size:13px">'+j.co+'</div></div></div><span class="tag" style="background:var(--acc2);color:#fff;height:fit-content">'+(a&&a.sent?"Submitted":"Not sent")+'</span></div>'+
   '<span class="tag">'+j.loc+'</span><span class="tag">'+j.type+'</span>'+(dt?'<span class="tag">Applied '+dt+'</span>':'')+
   '<div class="row"><button class="btn done" data-apply="'+j.id+'">Already applied ✓</button><a class="btn" href="'+site(j)+'" target="_blank" rel="noopener noreferrer">Website ↗</a></div></div>';
 }
@@ -343,7 +356,7 @@ function resumeField(){
   var n=S.resumes.length;
   return (n?'<select id="aresume" aria-label="Resume to attach">'+S.resumes.map(function(r,i){return '<option value="'+esc(r.name)+'"'+(i===n-1?' selected':'')+'>'+esc(r.name)+'</option>'}).join("")+'<option value="">Don’t attach a resume</option></select>':'')+
   '<label class="pick">'+(n?'Upload another resume':'📄 Upload resume')+'<input id="arf" type="file" accept=".pdf,.doc,.docx,.txt" class="vh"></label>'+
-  '<div style="color:var(--mute);font-size:12px;margin-top:4px">PDF, Word or text, up to 5 MB. Kept on this device; the file isn’t sent to the employer yet.</div>';
+  '<div style="color:var(--mute);font-size:12px;margin-top:4px">PDF, Word or text, up to 5 MB. '+(APPLY_URL?'Sent with your application.':'Kept on this device; the file isn’t sent to the employer yet.')+'</div>';
 }
 function closeSheet(){$("sheet").innerHTML=""}
 function openSheet(id){
@@ -381,7 +394,7 @@ function view(){
   }else{
     var n=Object.keys(S.applied).length,sv=Object.keys(S.saved).length;
     h='<h2>Profile</h2><div class="sec"><div style="display:flex;gap:12px;align-items:center"><div class="ava" style="width:56px;height:56px;border-radius:50%;background:linear-gradient(135deg,var(--acc),var(--acc2))">'+esc((prof().n||"Y").charAt(0).toUpperCase())+'</div><div><b>'+(esc(prof().n)||"Your profile")+'</b><div style="color:var(--mute);font-size:13px">Applying never requires a video or audio intro. Add one only if you like</div></div></div>'+
-    '<div class="row"><button class="btn" data-toast="Recording is a demo feature">● Add optional intro</button><button class="btn" data-audopen="1">🎙 '+(S.audio?'Manage audio intro':'Add optional audio intro')+'</button></div></div>'+audioSec()+profForm()+resumeSec()+
+    '<div class="row"><button class="btn" data-audopen="1">🎙 '+(S.audio?'Manage audio intro':'Add optional audio intro')+'</button></div></div>'+audioSec()+profForm()+resumeSec()+
     '<div class="sec"><b>'+n+'</b> applied · <b>'+sv+'</b> saved</div>'+
     '<div class="sec"><b>Job alerts</b><p>Get flagged when new jobs match your skills, trade and location.</p><div class="row"><button class="btn" data-tab="alerts">🔔 Manage job alerts ('+S.alerts.length+')</button></div></div>'+
     '<div class="sec"><b>Appearance</b><p>Dark is the default. Choose Light, or follow your device.</p><div class="seg">'+
@@ -418,11 +431,15 @@ document.addEventListener("click",function(e){
   else if(d.per){S.per=d.per;view()}
   else if(d.cat){S.cat=d.cat;view()}
   else if(d.theme){S.theme=d.theme;store("hr-theme",d.theme);applyTheme();view()}
-  else if(d.save){var i=d.save;if(S.saved[i]){delete S.saved[i];toast("Removed from saved")}else{S.saved[i]=1;toast("Job saved")}view()}
-  else if(d.apply){if(S.applied[d.apply])toast("You already applied");else openSheet(d.apply)}
+  else if(d.save){var i=d.save;if(S.saved[i]){delete S.saved[i];toast("Removed from saved")}else{S.saved[i]=1;toast("Job saved")}store("hr-saved",JSON.stringify(S.saved));view()}
+  else if(d.apply){if(!canApply(d.apply))toast("You already applied");else openSheet(d.apply)}
   else if(d.close){closeSheet()}
   else if(d.submit){var n=$("an").value.trim(),em=$("ae").value.trim();if(!n||!/^\S+@\S+\.\S+$/.test(em)){toast("Enter your name and a valid email");return}
-    if($("ar").checked)(function(){var p=prof();p.n=n;p.e=em;p.p=$("aph").value.trim();store("hr-prof",JSON.stringify(p))})();if(S.applied[d.submit]){closeSheet();toast("You already applied");return}recordApp(d.submit,n,em,$("am").value.trim(),false,($("aresume")?$("aresume").value:""),$("aph").value.trim());closeSheet();toast("Application sent!");view()}
+    if($("ar").checked)(function(){var p=prof();p.n=n;p.e=em;p.p=$("aph").value.trim();store("hr-prof",JSON.stringify(p))})();if(!canApply(d.submit)){closeSheet();toast("You already applied");return}
+    var id=d.submit,ph=$("aph").value.trim(),note=$("am").value.trim(),res=$("aresume")?$("aresume").value:"";
+    var finish=function(sent){recordApp(id,n,em,note,false,res,ph,sent);closeSheet();toast(sent?"Application sent!":"Saved on this device. Not sent to the employer");view()};
+    if(!APPLY_URL){finish(false);return}
+    b.disabled=true;sendApp(id,n,em,ph,note,res,function(ok){if(ok)finish(true);else{b.disabled=false;toast("Couldn't send. Please try again")}})}
   else if(d.play){var bar=$("bar"+d.play),w=0;b.style.display="none";var iv=setInterval(function(){w+=2;if(bar)bar.style.width=w+"%";if(w>=100){clearInterval(iv);b.style.display="";if(bar)bar.style.width="0"}},120)}
   else if(d.toast){toast(d.toast)}
 });
